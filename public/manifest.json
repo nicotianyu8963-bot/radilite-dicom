@@ -1,0 +1,17 @@
+{
+  "name": "RadiLite · TAVR DICOM 工作台",
+  "short_name": "RadiLite",
+  "description": "纯本地零上传的 TAVR DSA/CTA DICOM 影像浏览器与 MP4/GIF/图片导出工具",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#090B0E",
+  "theme_color": "#0B0D10",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
