@@ -8,7 +8,6 @@ import {
   FolderOpen,
   PanelRightClose,
   PanelRightOpen,
-  PlayCircle,
   ShieldAlert,
   ShieldCheck,
   Upload,
@@ -17,7 +16,6 @@ import { DicomViewport } from './components/DicomViewport';
 import { ExportDrawer } from './components/ExportDrawer';
 import { SeriesSidebar } from './components/SeriesSidebar';
 import { TimelineDeck } from './components/TimelineDeck';
-import { createTavrDemoStudy } from './core/demo/tavrDemo';
 import { frameCache, generateSeriesThumbnail } from './core/dicom/cache';
 import { extractFilesFromDataTransfer, parseDicomFiles } from './core/dicom/parser';
 import {
@@ -163,12 +161,6 @@ export function App() {
     },
     [hydrateThumbnails]
   );
-
-  const handleLoadDemo = useCallback(() => {
-    const demo = createTavrDemoStudy();
-    loadStudySeries(demo, true);
-    showToast('已加载内置 TAVR 演示病例（3 段 DSA 造影 + 1 段 12-bit CTA）', 'success');
-  }, [loadStudySeries, showToast]);
 
   const handleIngestFiles = useCallback(
     async (files: File[]) => {
@@ -535,17 +527,6 @@ export function App() {
             <FilePlus2 size={14} />
             <span>选文件</span>
           </button>
-
-          <button
-            type="button"
-            id="btn-load-demo-top"
-            className="btn btn-ghost"
-            onClick={handleLoadDemo}
-            title="加载内置 TAVR 演示病例（3 段 DSA 造影 + 1 段 CTA）"
-          >
-            <PlayCircle size={14} />
-            <span>TAVR 演示</span>
-          </button>
         </div>
 
         <div className="topbar-right">
@@ -613,12 +594,12 @@ export function App() {
 
               <button
                 type="button"
-                id="btn-welcome-demo"
+                id="btn-welcome-files"
                 className="btn btn-lg"
-                onClick={handleLoadDemo}
+                onClick={() => filesInputRef.current?.click()}
               >
-                <PlayCircle size={16} color="var(--accent)" />
-                <span>加载内置 TAVR 演示病例</span>
+                <FilePlus2 size={16} color="var(--accent)" />
+                <span>选择 DICOM 文件</span>
               </button>
             </div>
 

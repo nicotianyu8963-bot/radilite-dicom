@@ -79,7 +79,6 @@ export interface DicomSeries {
   defaultWL: WindowLevel;
   frames: DicomFrameSource[];
   thumbnailUrl?: string;
-  isDemo?: boolean;
 }
 
 export interface SeriesViewState {
