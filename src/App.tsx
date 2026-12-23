@@ -76,8 +76,8 @@ export function App() {
     burnAngleOverlay: false,
     burnFrameCounter: false,
     mp4Quality: 'high',
-    gifMaxWidth: 480,
-    gifQuality: 'balanced',
+    gifMaxWidth: 512,
+    gifQuality: 'high',
     jpgQuality: 0.92,
   });
 

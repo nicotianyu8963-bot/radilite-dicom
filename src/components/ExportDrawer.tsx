@@ -320,21 +320,21 @@ export const ExportDrawer: React.FC<ExportDrawerProps> = ({
                 value={String(options.gifMaxWidth)}
                 onChange={(e) => update({ gifMaxWidth: Number(e.target.value) })}
               >
-                <option value="360">宽 360px (极小)</option>
-                <option value="480">宽 480px (推荐)</option>
+                <option value="384">宽 384px (极小)</option>
+                <option value="512">宽 512px (推荐·锐利)</option>
                 <option value="640">宽 640px (高清)</option>
                 <option value="0">保持原始尺寸</option>
               </select>
 
               <select
                 className="select-input"
-                aria-label="GIF 色彩压缩"
+                aria-label="GIF 灰阶精度"
                 value={options.gifQuality}
                 onChange={(e) => update({ gifQuality: e.target.value as ExportOptions['gifQuality'] })}
               >
-                <option value="compact">体积优先 (64色)</option>
-                <option value="balanced">均衡 (128色)</option>
-                <option value="high">细腻灰阶 (256色)</option>
+                <option value="high">256级无损灰阶 (推荐)</option>
+                <option value="balanced">128级锁定灰阶</option>
+                <option value="compact">64级轻量灰阶</option>
               </select>
             </div>
           </div>

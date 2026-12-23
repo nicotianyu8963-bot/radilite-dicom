@@ -443,6 +443,8 @@ export interface ComposeOptions {
   edgeMask: EdgeMask;
   angleLabel?: string;
   frameCounterLabel?: string;
+  /** Render overlays in pure neutral grayscale so 256-gray lossless GIF stays 100% monochrome */
+  monochromeOverlay?: boolean;
   /** Force even output dimensions for H.264 compatibility */
   ensureEvenDimensions?: boolean;
   /** Optional max width scaling (used for GIF size control) */
@@ -528,16 +530,16 @@ export function composeFrameToCanvas(
     const boxW = Math.ceil(metrics.width + padX * 2);
     const boxH = Math.ceil(fontSize + padY * 2);
 
-    ctx.fillStyle = 'rgba(8, 11, 16, 0.72)';
+    ctx.fillStyle = options.monochromeOverlay ? 'rgba(10, 10, 10, 0.78)' : 'rgba(8, 11, 16, 0.72)';
     ctx.beginPath();
     ctx.roundRect(margin, outH - margin - boxH, boxW, boxH, 5);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.strokeStyle = options.monochromeOverlay ? 'rgba(215, 215, 215, 0.45)' : 'rgba(56, 189, 248, 0.35)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.fillStyle = '#E2E8F0';
+    ctx.fillStyle = options.monochromeOverlay ? '#F0F0F0' : '#E2E8F0';
     ctx.textBaseline = 'middle';
     ctx.fillText(options.angleLabel, margin + padX, outH - margin - boxH / 2 + 0.5);
   }
@@ -553,12 +555,12 @@ export function composeFrameToCanvas(
     const boxW = Math.ceil(metrics.width + padX * 2);
     const boxH = Math.ceil(fontSize + padY * 2);
 
-    ctx.fillStyle = 'rgba(8, 11, 16, 0.68)';
+    ctx.fillStyle = options.monochromeOverlay ? 'rgba(10, 10, 10, 0.74)' : 'rgba(8, 11, 16, 0.68)';
     ctx.beginPath();
     ctx.roundRect(outW - margin - boxW, outH - margin - boxH, boxW, boxH, 5);
     ctx.fill();
 
-    ctx.fillStyle = '#94A3B8';
+    ctx.fillStyle = options.monochromeOverlay ? '#C8C8C8' : '#94A3B8';
     ctx.textBaseline = 'middle';
     ctx.fillText(options.frameCounterLabel, outW - margin - boxW + padX, outH - margin - boxH / 2 + 0.5);
   }

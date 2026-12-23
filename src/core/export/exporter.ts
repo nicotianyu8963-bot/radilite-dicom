@@ -44,25 +44,35 @@ async function renderSeriesFrame(
   state: SeriesViewState,
   options: ExportOptions,
   canvas: HTMLCanvasElement,
-  extras: { ensureEvenDimensions?: boolean; maxWidth?: number; exportStep?: number; exportTotal?: number }
-): Promise<{ width: number; height: number }> {
+  extras: {
+    ensureEvenDimensions?: boolean;
+    maxWidth?: number;
+    monochromeOverlay?: boolean;
+    exportStep?: number;
+    exportTotal?: number;
+  }
+): Promise<{ width: number; height: number; isGrayscale: boolean }> {
   const src = series.frames[frameIndex];
   const decoded = await frameCache.getOrDecode(src.id, src.decode);
+  const isGrayscale = decoded.samplesPerPixel === 1 && !decoded.isRgba;
   const angleLabel = options.burnAngleOverlay && series.angle.label ? series.angle.label : undefined;
   const frameCounterLabel =
     options.burnFrameCounter && extras.exportStep !== undefined && extras.exportTotal !== undefined
       ? `${extras.exportStep}/${extras.exportTotal}`
       : undefined;
 
-  return composeFrameToCanvas(decoded, canvas, {
+  const dims = composeFrameToCanvas(decoded, canvas, {
     wl: state.wl,
     crop: state.crop,
     edgeMask: state.edgeMask,
     angleLabel,
     frameCounterLabel,
+    monochromeOverlay: Boolean(extras.monochromeOverlay),
     ensureEvenDimensions: extras.ensureEvenDimensions,
     maxWidth: extras.maxWidth,
   });
+
+  return { ...dims, isGrayscale };
 }
 
 /** Export a single de-identified frame as PNG or JPG */
@@ -327,7 +337,38 @@ export async function exportMp4Blob(
   return { blob, ext: 'mp4', fallbackUsed: false };
 }
 
-/** Encode trimmed sequence to an optimized looping GIF Blob via gifenc */
+/** Build a locked uniform grayscale palette + 256-entry fast LUT (eliminates rgb565 banding & frame flicker) */
+function buildFixedGrayscaleTable(levels: 64 | 128 | 256): { palette: number[][]; lut: Uint8Array } {
+  const palette: number[][] = new Array(levels);
+  for (let i = 0; i < levels; i++) {
+    const v = levels === 256 ? i : Math.round((i * 255) / (levels - 1));
+    palette[i] = [v, v, v];
+  }
+  const lut = new Uint8Array(256);
+  for (let v = 0; v < 256; v++) {
+    lut[v] = levels === 256 ? v : Math.round((v * (levels - 1)) / 255);
+  }
+  return { palette, lut };
+}
+
+function isVisuallyGrayscale(rgba: Uint8ClampedArray): boolean {
+  const pixelCount = rgba.length / 4;
+  const step = Math.max(1, Math.floor(pixelCount / 1024));
+  for (let p = 0; p < pixelCount; p += step) {
+    const o = p * 4;
+    if (Math.abs(rgba[o] - rgba[o + 1]) > 4 || Math.abs(rgba[o + 1] - rgba[o + 2]) > 4) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Encode trimmed sequence to a flicker-free, diagnostic-grade looping GIF Blob via gifenc.
+ * For monochrome DSA/CTA sequences (including grayscale DSA stored as RGB/YBR JPEG), uses a single
+ * locked global 256/128/64-level linear grayscale palette (bypassing lossy 5-bit rgb565 quantization
+ * and per-frame palette drift).
+ */
 export async function exportGifBlob(
   series: DicomSeries,
   state: SeriesViewState,
@@ -338,33 +379,69 @@ export async function exportGifBlob(
   const total = state.outFrame - state.inFrame + 1;
   const canvas = document.createElement('canvas');
   const maxWidth = options.gifMaxWidth > 0 ? options.gifMaxWidth : undefined;
-  const maxColors = options.gifQuality === 'compact' ? 64 : options.gifQuality === 'balanced' ? 128 : 256;
-  const quantFormat = options.gifQuality === 'compact' ? 'rgb444' : 'rgb565';
+  const grayLevels: 64 | 128 | 256 =
+    options.gifQuality === 'compact' ? 64 : options.gifQuality === 'balanced' ? 128 : 256;
   const delayMs = Math.max(20, Math.round(1000 / targetFps));
+
+  const { palette: grayPalette, lut: grayLut } = buildFixedGrayscaleTable(grayLevels);
+  let useGrayscaleMode: boolean | null = null;
+  let globalColorPalette: number[][] | null = null;
 
   const gif = GIFEncoder();
 
   for (let i = 0; i < total; i++) {
     const fIdx = state.inFrame + i;
-    const { width, height } = await renderSeriesFrame(series, fIdx, state, options, canvas, {
+    const { width, height, isGrayscale } = await renderSeriesFrame(series, fIdx, state, options, canvas, {
       maxWidth,
+      monochromeOverlay: true,
       exportStep: i + 1,
       exportTotal: total,
     });
 
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     const rgba = ctx.getImageData(0, 0, width, height).data;
-    const palette = quantize(rgba, maxColors, { format: quantFormat });
-    const indexed = applyPalette(rgba, palette, quantFormat);
 
-    gif.writeFrame(indexed, width, height, {
-      palette,
-      delay: delayMs,
-      repeat: 0,
-    });
+    if (useGrayscaleMode === null) {
+      useGrayscaleMode = isGrayscale || isVisuallyGrayscale(rgba);
+    }
 
-    onProgress?.(i + 1, total, `GIF 编码第 ${i + 1}/${total} 帧 (${width}×${height})`);
-    if (i % 3 === 0) await yieldToMainThread();
+    if (useGrayscaleMode) {
+      // Exact luminance lookup into locked global grayscale palette -> 0 banding, 0 frame flicker!
+      const pixelCount = width * height;
+      const indexed = new Uint8Array(pixelCount);
+      if (grayLevels === 256) {
+        for (let p = 0; p < pixelCount; p++) {
+          const o = p * 4;
+          indexed[p] = (rgba[o] * 77 + rgba[o + 1] * 150 + rgba[o + 2] * 29) >> 8;
+        }
+      } else {
+        for (let p = 0; p < pixelCount; p++) {
+          const o = p * 4;
+          const lum = (rgba[o] * 77 + rgba[o + 1] * 150 + rgba[o + 2] * 29) >> 8;
+          indexed[p] = grayLut[lum];
+        }
+      }
+
+      gif.writeFrame(indexed, width, height, {
+        palette: i === 0 ? grayPalette : undefined,
+        delay: delayMs,
+        repeat: 0,
+      });
+    } else {
+      // Color DICOM (e.g. Doppler US): lock one shared global palette from first frame to avoid flicker
+      if (!globalColorPalette) {
+        globalColorPalette = quantize(rgba, grayLevels, { format: 'rgb565' });
+      }
+      const indexed = applyPalette(rgba, globalColorPalette, 'rgb565');
+      gif.writeFrame(indexed, width, height, {
+        palette: i === 0 ? globalColorPalette : undefined,
+        delay: delayMs,
+        repeat: 0,
+      });
+    }
+
+    onProgress?.(i + 1, total, `无频闪 GIF 编码第 ${i + 1}/${total} 帧 (${width}×${height})`);
+    if (i % 4 === 0) await yieldToMainThread();
   }
 
   gif.finish();
